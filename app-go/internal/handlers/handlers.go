@@ -4,15 +4,23 @@ import (
 	"chat/internal/services"
 	"fmt"
 	"net"
+	"sync/atomic"
+	"time"
 )
 
 type ManejadorRed struct {
-	servicio *services.ServicioChat
+	servicio          *services.ServicioChat
+	conexionesActivas int64
+	maximoConexiones  int64
+	tiempoInactividad time.Duration
 }
 
-func NuevoManejadorRed(servicio *services.ServicioChat) *ManejadorRed {
+func NuevoManejadorRed(servicio *services.ServicioChat, maximoConexiones int64, tiempoInactividad time.Duration) *ManejadorRed {
 	return &ManejadorRed{
-		servicio: servicio,
+		servicio:          servicio,
+		conexionesActivas: 0,
+		maximoConexiones:  maximoConexiones,
+		tiempoInactividad: tiempoInactividad,
 	}
 }
 
@@ -75,11 +83,21 @@ func (manejador *ManejadorRed) procesarSolicitud(comando string, cuenta string, 
 
 func (manejador *ManejadorRed) AtenderCliente(conexion net.Conn) {
 	defer conexion.Close()
+
+	if atomic.LoadInt64(&manejador.conexionesActivas) >= manejador.maximoConexiones {
+		fmt.Fprint(conexion, "ERROR: servidor lleno, intente mas tarde\n<FIN>")
+		return
+	}
+	atomic.AddInt64(&manejador.conexionesActivas, 1)
+	defer atomic.AddInt64(&manejador.conexionesActivas, -1)
+
 	datosRecibidos := make([]byte, 1024)
 
 	for {
+		conexion.SetReadDeadline(time.Now().Add(manejador.tiempoInactividad))
 		cantidadBytes, err := conexion.Read(datosRecibidos)
 		if err != nil {
+			fmt.Fprint(conexion, "ERROR: conexion cerrada por inactividad\n<FIN>")
 			return
 		}
 		comando, cuenta, dato := separarSolicitud(string(datosRecibidos[:cantidadBytes]))
