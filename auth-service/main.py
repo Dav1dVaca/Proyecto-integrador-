@@ -2,7 +2,7 @@ import sqlite3
 import secrets
 import time
 import bcrypt
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 app = FastAPI()
@@ -46,12 +46,12 @@ def registrar(datos: UsuarioNuevo):
     return {"mensaje": "Usuario creado", "usuario": datos.usuario, "rol": datos.rol}
 
 @app.post("/login")
-def login(datos: DatosLogin, request: Request):
-    ip = request.client.host
+def login(datos: DatosLogin):
+    usuario = datos.usuario
     ahora = time.time()
 
-    lista = [t for t in intentos.get(ip, []) if ahora - t < 60]
-    intentos[ip] = lista
+    lista = [t for t in intentos.get(usuario, []) if ahora - t < 60]
+    intentos[usuario] = lista
 
     if len(lista) >= 5:
         raise HTTPException(status_code=429, detail="Bloqueado por demasiados intentos fallidos")
@@ -64,10 +64,10 @@ def login(datos: DatosLogin, request: Request):
     conexion.close()
 
     if not fila or not bcrypt.checkpw(datos.clave.encode(), fila[1].encode()):
-        intentos[ip].append(ahora)
+        intentos[usuario].append(ahora)
         raise HTTPException(status_code=401, detail="Credenciales invalidas")
 
-    intentos[ip] = []
+    intentos[usuario] = []
     token = secrets.token_hex(8)
     sesiones[token] = {"usuario": datos.usuario, "rol": fila[0]}
     return {"mensaje": "Acceso permitido", "rol": fila[0], "token": token}
