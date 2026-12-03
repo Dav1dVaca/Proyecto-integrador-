@@ -3,24 +3,34 @@ package services
 import (
 	"chat/internal/models"
 	"chat/internal/storage"
-	"fmt"
+	"errors"
 )
 
 type ServicioChat struct {
 	almacenamiento *storage.Almacenamiento
+	autenticador   Autenticador
 }
 
-func NuevoServicioChat(almacenamiento *storage.Almacenamiento) *ServicioChat {
+func NuevoServicioChat(almacenamiento *storage.Almacenamiento, autenticador Autenticador) *ServicioChat {
 	return &ServicioChat{
 		almacenamiento: almacenamiento,
+		autenticador:   autenticador,
 	}
 }
 
-func (servicio *ServicioChat) IniciarSesion(cuenta string) (*models.Usuario, error) {
-	if cuenta == "" {
-		return nil, fmt.Errorf("el usuario no puede estar vacio")
-	}
+func (servicio *ServicioChat) IniciarSesion(cuenta string, clave string) (*models.Usuario, error) {
 	usuarioEncontrado, err := servicio.almacenamiento.BuscarUsuario(cuenta)
+	if err != nil {
+		return nil, err
+	}
+	if clave == "" {
+		return nil, errors.New("la contraseña no puede estar vacia")
+	}
+	rol, err := servicio.autenticador.Verificar(cuenta, clave)
+	if err != nil {
+		return nil, err
+	}
+	err = usuarioEncontrado.CambiarRol(rol)
 	if err != nil {
 		return nil, err
 	}
@@ -37,32 +47,49 @@ func (servicio *ServicioChat) CerrarSesion(cuenta string) error {
 	return nil
 }
 
-func (servicio *ServicioChat) EnviarMensaje(cuenta string, texto string) (*models.Mensaje, error) {
+func (servicio *ServicioChat) buscarUsuarioActivo(cuenta string) (*models.Usuario, error) {
 	usuarioEncontrado, err := servicio.almacenamiento.BuscarUsuario(cuenta)
 	if err != nil {
 		return nil, err
 	}
 	if !usuarioEncontrado.ObtenerActivo() {
-		return nil, fmt.Errorf("el usuario no tiene sesion activa")
+		return nil, errors.New("el usuario no tiene sesion activa")
 	}
-	if texto == "" {
-		return nil, fmt.Errorf("el mensaje no puede estar vacio")
-	}
-	mensajeGuardado, err := servicio.almacenamiento.GuardarMensaje(usuarioEncontrado.ObtenerNombre(), usuarioEncontrado.ObtenerSede(), texto)
+	return usuarioEncontrado, nil
+}
+
+func (servicio *ServicioChat) EnviarMensaje(cuenta string, texto string) (*models.Mensaje, error) {
+	usuarioEncontrado, err := servicio.buscarUsuarioActivo(cuenta)
 	if err != nil {
 		return nil, err
 	}
-	return mensajeGuardado, nil
+	return servicio.almacenamiento.GuardarMensaje(usuarioEncontrado.ObtenerNombre(), usuarioEncontrado.ObtenerSede(), texto)
 }
 
-func (servicio *ServicioChat) ConsultarHistorial() string {
+func (servicio *ServicioChat) ConsultarHistorial(cuenta string) (string, error) {
+	_, err := servicio.buscarUsuarioActivo(cuenta)
+	if err != nil {
+		return "", err
+	}
 	listaMensajes := servicio.almacenamiento.ObtenerHistorial()
 	if len(listaMensajes) == 0 {
-		return "No hay mensajes en el historial."
+		return "No hay mensajes en el historial.", nil
 	}
-	textoHistorial := "HISTORIAL DE MENSAJES:\n"
+	textoHistorial := "HISTORIAL DE MENSAJES:"
 	for _, mensajeActual := range listaMensajes {
-		textoHistorial = textoHistorial + mensajeActual.Mostrar() + "\n"
+		textoHistorial = textoHistorial + "\n" + mensajeActual.Mostrar()
 	}
-	return textoHistorial
+	return textoHistorial, nil
+}
+
+func (servicio *ServicioChat) BorrarHistorial(cuenta string) error {
+	usuarioEncontrado, err := servicio.buscarUsuarioActivo(cuenta)
+	if err != nil {
+		return err
+	}
+	if usuarioEncontrado.ObtenerRol() != "Administrador" {
+		return errors.New("acceso denegado para su rol")
+	}
+	servicio.almacenamiento.BorrarHistorial()
+	return nil
 }
