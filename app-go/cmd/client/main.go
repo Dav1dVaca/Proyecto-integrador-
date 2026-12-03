@@ -3,6 +3,9 @@ package main
 import (
 	"fmt"
 	"net"
+	"os"
+
+	"golang.org/x/term"
 )
 
 func pedirDato(pregunta string, valorPorDefecto string) string {
@@ -70,7 +73,6 @@ func main() {
 
 	for {
 		var cuentaIngresada string
-		var clave string
 		var opcion string
 		var solicitud string
 
@@ -81,8 +83,13 @@ func main() {
 				return
 			}
 			fmt.Print("Contraseña: ")
-			fmt.Scanln(&clave)
-			solicitud = "LOGIN|" + cuentaIngresada + "|" + clave
+			claveEnBytes, err := term.ReadPassword(int(os.Stdin.Fd()))
+			fmt.Println()
+			if err != nil {
+				fmt.Println("ERROR: no se pudo leer la contraseña")
+				continue
+			}
+			solicitud = "LOGIN|" + cuentaIngresada + "|" + string(claveEnBytes)
 		} else {
 			fmt.Println("\nMENU (" + cuentaActual + ")")
 			fmt.Println("1. Enviar mensaje")
