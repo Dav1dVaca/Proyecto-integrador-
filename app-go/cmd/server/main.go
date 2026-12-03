@@ -8,22 +8,21 @@ import (
 	"net"
 )
 
+func pedirDato(pregunta string, valorPorDefecto string) string {
+	var respuesta string
+	fmt.Print(pregunta + " (Enter para " + valorPorDefecto + "): ")
+	fmt.Scanln(&respuesta)
+	if respuesta == "" {
+		return valorPorDefecto
+	}
+	return respuesta
+}
+
 func main() {
-	var ip string
-	var puerto string
-
 	fmt.Println("SERVIDOR DE CHAT")
-	fmt.Print("Ingrese IP (Enter para 127.0.0.1): ")
-	fmt.Scanln(&ip)
-	if ip == "" {
-		ip = "127.0.0.1"
-	}
-
-	fmt.Print("Ingrese Puerto (Enter para 9000): ")
-	fmt.Scanln(&puerto)
-	if puerto == "" {
-		puerto = "9000"
-	}
+	ip := pedirDato("Ingrese IP", "127.0.0.1")
+	puerto := pedirDato("Ingrese Puerto", "9000")
+	direccionFastAPI := pedirDato("Ingrese direccion de FastAPI", "127.0.0.1:8000")
 
 	direccion := ip + ":" + puerto
 	escucha, err := net.Listen("tcp", direccion)
@@ -36,7 +35,8 @@ func main() {
 	fmt.Println("Servidor activo en", direccion)
 
 	almacenamiento := storage.NuevoAlmacenamiento()
-	servicio := services.NuevoServicioChat(almacenamiento)
+	autenticador := services.NuevoAutenticadorFastAPI(direccionFastAPI)
+	servicio := services.NuevoServicioChat(almacenamiento, autenticador)
 	manejador := handlers.NuevoManejadorRed(servicio)
 
 	for {
