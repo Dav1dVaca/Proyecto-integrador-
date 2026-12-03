@@ -1,7 +1,7 @@
 package models
 
 import (
-	"fmt"
+	"errors"
 )
 
 type Persona struct {
@@ -11,10 +11,10 @@ type Persona struct {
 
 func NuevaPersona(nombre string, sede string) (*Persona, error) {
 	if nombre == "" {
-		return nil, fmt.Errorf("el nombre no puede estar vacio")
+		return nil, errors.New("el nombre no puede estar vacio")
 	}
 	if sede == "" {
-		return nil, fmt.Errorf("la sede no puede estar vacia")
+		return nil, errors.New("la sede no puede estar vacia")
 	}
 	return &Persona{
 		nombre: nombre,
@@ -26,24 +26,8 @@ func (persona *Persona) ObtenerNombre() string {
 	return persona.nombre
 }
 
-func (persona *Persona) CambiarNombre(nombre string) error {
-	if nombre == "" {
-		return fmt.Errorf("el nombre no puede estar vacio")
-	}
-	persona.nombre = nombre
-	return nil
-}
-
 func (persona *Persona) ObtenerSede() string {
 	return persona.sede
-}
-
-func (persona *Persona) CambiarSede(sede string) error {
-	if sede == "" {
-		return fmt.Errorf("la sede no puede estar vacia")
-	}
-	persona.sede = sede
-	return nil
 }
 
 type Usuario struct {
@@ -53,12 +37,9 @@ type Usuario struct {
 	activo bool
 }
 
-func NuevoUsuario(cuenta string, nombre string, sede string, rol string) (*Usuario, error) {
+func NuevoUsuario(cuenta string, nombre string, sede string) (*Usuario, error) {
 	if cuenta == "" {
-		return nil, fmt.Errorf("el usuario no puede estar vacio")
-	}
-	if rol == "" {
-		return nil, fmt.Errorf("el rol no puede estar vacio")
+		return nil, errors.New("el usuario no puede estar vacio")
 	}
 	nuevaPersona, err := NuevaPersona(nombre, sede)
 	if err != nil {
@@ -67,7 +48,7 @@ func NuevoUsuario(cuenta string, nombre string, sede string, rol string) (*Usuar
 	return &Usuario{
 		Persona: *nuevaPersona,
 		cuenta:  cuenta,
-		rol:     rol,
+		rol:     "",
 		activo:  false,
 	}, nil
 }
@@ -76,21 +57,13 @@ func (usuario *Usuario) ObtenerCuenta() string {
 	return usuario.cuenta
 }
 
-func (usuario *Usuario) CambiarCuenta(cuenta string) error {
-	if cuenta == "" {
-		return fmt.Errorf("el usuario no puede estar vacio")
-	}
-	usuario.cuenta = cuenta
-	return nil
-}
-
 func (usuario *Usuario) ObtenerRol() string {
 	return usuario.rol
 }
 
 func (usuario *Usuario) CambiarRol(rol string) error {
 	if rol == "" {
-		return fmt.Errorf("el rol no puede estar vacio")
+		return errors.New("el rol no puede estar vacio")
 	}
 	usuario.rol = rol
 	return nil
@@ -112,36 +85,16 @@ type Mensaje struct {
 
 func NuevoMensaje(autor string, sede string, texto string) (*Mensaje, error) {
 	if autor == "" {
-		return nil, fmt.Errorf("el autor no puede estar vacio")
+		return nil, errors.New("el autor no puede estar vacio")
 	}
 	if texto == "" {
-		return nil, fmt.Errorf("el mensaje no puede estar vacio")
+		return nil, errors.New("el mensaje no puede estar vacio")
 	}
 	return &Mensaje{
 		autor: autor,
 		sede:  sede,
 		texto: texto,
 	}, nil
-}
-
-func (mensaje *Mensaje) ObtenerAutor() string {
-	return mensaje.autor
-}
-
-func (mensaje *Mensaje) ObtenerSede() string {
-	return mensaje.sede
-}
-
-func (mensaje *Mensaje) ObtenerTexto() string {
-	return mensaje.texto
-}
-
-func (mensaje *Mensaje) CambiarTexto(texto string) error {
-	if texto == "" {
-		return fmt.Errorf("el mensaje no puede estar vacio")
-	}
-	mensaje.texto = texto
-	return nil
 }
 
 func (mensaje *Mensaje) Mostrar() string {
