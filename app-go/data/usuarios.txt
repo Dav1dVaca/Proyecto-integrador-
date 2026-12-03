@@ -1,16 +1,20 @@
-USUARIOS DE PRUEBA REGISTRADOS EN EL PROTOTIPO:
+USUARIOS DE PRUEBA DEL PROTOTIPO
+
+Los nombres y sedes estan cargados en Go (internal/storage/storage.go).
+Los roles y contrasenas se registran en el servicio FastAPI (auth-service).
+Las contrasenas no se publican en el repositorio.
 
 1. Cuenta: josue
    Nombre: Josue_Ramirez
    Sede: Quito
-   Rol: Administrador
+   Rol en FastAPI: Administrador
 
 2. Cuenta: david
    Nombre: David_Vaca
    Sede: Quito
-   Rol: Desarrollo
+   Rol en FastAPI: Desarrollo
 
 3. Cuenta: adrian
    Nombre: Adrian_Garcia
    Sede: Cuenca
-   Rol: Soporte
+   Rol en FastAPI: Soporte
