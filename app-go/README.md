@@ -5,7 +5,7 @@ VARGA Chat es una aplicación de mensajería empresarial cliente-servidor desarr
 
 ## 2. Funcionalidades Implementadas
 * Configuración de IP y puerto en el servidor y en el cliente, y de la dirección del servicio FastAPI en el servidor.
-* Inicio de sesión con usuario y contraseña validados por el servicio FastAPI (la contraseña nunca se guarda en Go).
+* Inicio de sesión con usuario y contraseña validados por el servicio FastAPI (la contraseña nunca se guarda en Go y no se muestra en pantalla al escribirla).
 * Envío de mensajes de texto entre sedes a través de sockets TCP.
 * Consulta del historial de conversaciones (solo con sesión activa).
 * Borrado del historial permitido únicamente al rol `Administrador`.
@@ -15,7 +15,7 @@ VARGA Chat es una aplicación de mensajería empresarial cliente-servidor desarr
 ## 3. Requisitos de Software y Versión de Go
 * **Sistema Operativo:** Windows, Linux, macOS o GitHub Codespaces.
 * **Versión de Go:** Go 1.22 o superior.
-* **Librerías de Go:** solo la librería estándar (`fmt`, `net`, `errors`, `net/http`, `encoding/json`, `io/ioutil`, `strings`, `sync/atomic`, `time`). No requiere dependencias externas.
+* **Librerías de Go:** la librería estándar (`fmt`, `net`, `os`, `errors`, `net/http`, `encoding/json`, `io/ioutil`, `strings`, `sync/atomic`, `time`) y una librería oficial del proyecto Go: `golang.org/x/term` (v0.27.0), que el cliente usa para que la contraseña no se vea en pantalla al escribirla. Go la descarga automáticamente la primera vez que se ejecuta `go run` o `go build` (requiere conexión a Internet).
 * **Servicio de autenticación:** Python 3 con `fastapi`, `uvicorn` y `bcrypt` (ver `auth-service/requirements.txt`).
 
 ## 4. Instrucciones de Instalación
@@ -88,7 +88,7 @@ Los nombres y sedes de los usuarios están en `data/usuarios.txt`. Los roles y c
 app-go/
 ├── cmd/
 │   ├── client/
-│   │   └── main.go             # Cliente con menú interactivo
+│   │   └── main.go             # Cliente con menú interactivo y contraseña oculta
 │   └── server/
 │       └── main.go             # Servidor TCP concurrente
 ├── internal/
@@ -104,6 +104,7 @@ app-go/
 ├── data/
 │   └── usuarios.txt            # Usuarios de prueba
 ├── go.mod
+├── go.sum
 └── README.md
 ```
 
@@ -122,4 +123,5 @@ app-go/
 ## 12. Créditos, Licencia y Declaración de Uso de IA
 * **Licencia:** Proyecto distribuido bajo la **Licencia MIT** (consultar el archivo `LICENSE` en la raíz del repositorio).
 * **Créditos:** Universidad Internacional del Ecuador (UIDE) - Facultad de Ingenierías y Ciencias Aplicadas - Carrera de Ingeniería en Sistemas de Información.
+* **Librerías de terceros:** `golang.org/x/term` (The Go Authors, licencia BSD-3-Clause), usada para leer la contraseña sin mostrarla en pantalla.
 * **Declaración del uso de herramientas de Inteligencia Artificial:** Se utilizó herramientas de inteligencia artificial como apoyo para la organización modular de paquetes, consulta de sintaxis básica en Go y formato de documentación. Todo el código fue revisado, probado y explicado por los integrantes del equipo.
