@@ -17,24 +17,60 @@ func NuevoManejadorRed(servicio *services.ServicioChat) *ManejadorRed {
 }
 
 func separarSolicitud(solicitud string) (string, string, string) {
-	parte1 := ""
-	parte2 := ""
-	parte3 := ""
-	etapa := 1
+	comando := ""
+	cuenta := ""
+	dato := ""
+	parte := 1
 	for indice := 0; indice < len(solicitud); indice++ {
-		if solicitud[indice] == '|' && etapa < 3 {
-			etapa++
+		letra := string(solicitud[indice])
+		if letra == "|" && parte < 3 {
+			parte++
+		} else if parte == 1 {
+			comando = comando + letra
+		} else if parte == 2 {
+			cuenta = cuenta + letra
 		} else {
-			if etapa == 1 {
-				parte1 = parte1 + string(solicitud[indice])
-			} else if etapa == 2 {
-				parte2 = parte2 + string(solicitud[indice])
-			} else {
-				parte3 = parte3 + string(solicitud[indice])
-			}
+			dato = dato + letra
 		}
 	}
-	return parte1, parte2, parte3
+	return comando, cuenta, dato
+}
+
+func (manejador *ManejadorRed) procesarSolicitud(comando string, cuenta string, dato string) string {
+	switch comando {
+	case "LOGIN":
+		usuarioConectado, err := manejador.servicio.IniciarSesion(cuenta, dato)
+		if err != nil {
+			return "ERROR: " + err.Error()
+		}
+		return "OK: Bienvenido " + usuarioConectado.ObtenerNombre() + " (" + usuarioConectado.ObtenerSede() + ")"
+	case "ENVIAR":
+		mensajeEnviado, err := manejador.servicio.EnviarMensaje(cuenta, dato)
+		if err != nil {
+			return "ERROR: " + err.Error()
+		}
+		return "OK: " + mensajeEnviado.Mostrar()
+	case "HISTORIAL":
+		historial, err := manejador.servicio.ConsultarHistorial(cuenta)
+		if err != nil {
+			return "ERROR: " + err.Error()
+		}
+		return historial
+	case "BORRAR":
+		err := manejador.servicio.BorrarHistorial(cuenta)
+		if err != nil {
+			return "ERROR: " + err.Error()
+		}
+		return "OK: Historial borrado"
+	case "SALIR":
+		err := manejador.servicio.CerrarSesion(cuenta)
+		if err != nil {
+			return "ERROR: " + err.Error()
+		}
+		return "OK: Sesion cerrada"
+	default:
+		return "ERROR: Opcion no valida"
+	}
 }
 
 func (manejador *ManejadorRed) AtenderCliente(conexion net.Conn) {
@@ -46,35 +82,8 @@ func (manejador *ManejadorRed) AtenderCliente(conexion net.Conn) {
 		if err != nil {
 			return
 		}
-
-		solicitud := string(datosRecibidos[:cantidadBytes])
-		comando, dato1, dato2 := separarSolicitud(solicitud)
-
-		var respuesta string
-
-		if comando == "LOGIN" {
-			usuarioConectado, err := manejador.servicio.IniciarSesion(dato1)
-			if err != nil {
-				respuesta = "ERROR: " + err.Error()
-			} else {
-				respuesta = "OK: Bienvenido " + usuarioConectado.ObtenerNombre() + " (" + usuarioConectado.ObtenerSede() + ")"
-			}
-		} else if comando == "ENVIAR" {
-			mensajeEnviado, err := manejador.servicio.EnviarMensaje(dato1, dato2)
-			if err != nil {
-				respuesta = "ERROR: " + err.Error()
-			} else {
-				respuesta = "OK: " + mensajeEnviado.Mostrar()
-			}
-		} else if comando == "HISTORIAL" {
-			respuesta = manejador.servicio.ConsultarHistorial()
-		} else if comando == "SALIR" {
-			manejador.servicio.CerrarSesion(dato1)
-			respuesta = "OK: Sesion cerrada"
-		} else {
-			respuesta = "ERROR: Opcion no valida"
-		}
-
-		fmt.Fprint(conexion, respuesta)
+		comando, cuenta, dato := separarSolicitud(string(datosRecibidos[:cantidadBytes]))
+		respuesta := manejador.procesarSolicitud(comando, cuenta, dato)
+		fmt.Fprint(conexion, respuesta+"\n<FIN>")
 	}
 }
