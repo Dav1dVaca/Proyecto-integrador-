@@ -2,7 +2,7 @@ package storage
 
 import (
 	"chat/internal/models"
-	"fmt"
+	"errors"
 )
 
 type Almacenamiento struct {
@@ -20,9 +20,9 @@ func NuevoAlmacenamiento() *Almacenamiento {
 }
 
 func (almacenamiento *Almacenamiento) cargarUsuarios() {
-	usuario1, _ := models.NuevoUsuario("josue", "Josue_Ramirez", "Quito", "Administrador")
-	usuario2, _ := models.NuevoUsuario("david", "David_Vaca", "Quito", "Desarrollo")
-	usuario3, _ := models.NuevoUsuario("adrian", "Adrian_Garcia", "Cuenca", "Soporte")
+	usuario1, _ := models.NuevoUsuario("josue", "Josue_Ramirez", "Quito")
+	usuario2, _ := models.NuevoUsuario("david", "David_Vaca", "Quito")
+	usuario3, _ := models.NuevoUsuario("adrian", "Adrian_Garcia", "Cuenca")
 
 	almacenamiento.usuarios[usuario1.ObtenerCuenta()] = usuario1
 	almacenamiento.usuarios[usuario2.ObtenerCuenta()] = usuario2
@@ -32,7 +32,7 @@ func (almacenamiento *Almacenamiento) cargarUsuarios() {
 func (almacenamiento *Almacenamiento) BuscarUsuario(cuenta string) (*models.Usuario, error) {
 	usuarioEncontrado, existe := almacenamiento.usuarios[cuenta]
 	if !existe {
-		return nil, fmt.Errorf("el usuario no existe")
+		return nil, errors.New("el usuario no existe")
 	}
 	return usuarioEncontrado, nil
 }
@@ -48,4 +48,8 @@ func (almacenamiento *Almacenamiento) GuardarMensaje(autor string, sede string, 
 
 func (almacenamiento *Almacenamiento) ObtenerHistorial() []*models.Mensaje {
 	return almacenamiento.mensajes
+}
+
+func (almacenamiento *Almacenamiento) BorrarHistorial() {
+	almacenamiento.mensajes = make([]*models.Mensaje, 0)
 }
