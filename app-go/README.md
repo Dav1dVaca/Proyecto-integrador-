@@ -1,91 +1,117 @@
 # Prototipo Funcional - VARGA Chat (Go)
 
 ## 1. Descripción de la Aplicación
-VARGA Chat es el prototipo funcional de un sistema de mensajería empresarial bajo arquitectura cliente-servidor desarrollado en lenguaje Go para la organización VARGA Solutions. Su propósito es permitir la comunicación interna entre las sedes de Quito (Matriz) y Cuenca (Sucursal), aplicando los principios de Programación Orientada a Objetos (estructuras, constructores, encapsulamiento, métodos con receptores por puntero y composición), modularización y validación de datos.
+VARGA Chat es una aplicación de mensajería empresarial cliente-servidor desarrollada en Go para la organización VARGA Solutions. Permite la comunicación interna entre las sedes de Quito (Matriz) y Cuenca (Sucursal). Aplica Programación Orientada a Objetos (structs, constructores, getters y setters, composición, interfaces y manejo de errores) y se integra con el servicio de autenticación desarrollado en FastAPI (`auth-service`).
 
 ## 2. Funcionalidades Implementadas
-* Configuración de dirección IP y puerto tanto en el servidor como en el cliente al iniciar la ejecución.
-* Identificación de usuarios registrados de Quito y Cuenca (`josue`, `david`, `adrian`).
-* Inicio y finalización de sesión de comunicación desde el cliente.
-* Envío de mensajes de texto en tiempo real desde el cliente hacia el servidor a través de sockets TCP.
-* Consulta del historial básico de conversaciones almacenadas durante la sesión del servidor.
-* Validación de datos de entrada (usuarios inexistentes, entradas vacías, mensajes sin texto y opciones de menú no válidas) y manejo explícito de errores sin uso de `panic`.
+* Configuración de IP y puerto en el servidor y en el cliente, y de la dirección del servicio FastAPI en el servidor.
+* Inicio de sesión con usuario y contraseña validados por el servicio FastAPI (la contraseña nunca se guarda en Go).
+* Envío de mensajes de texto entre sedes a través de sockets TCP.
+* Consulta del historial de conversaciones (solo con sesión activa).
+* Borrado del historial permitido únicamente al rol `Administrador`.
+* Cierre de sesión.
+* Validación de entradas (usuario inexistente, contraseña o mensaje vacío, opción no válida) y manejo de errores con `errors.New`.
 
 ## 3. Requisitos de Software y Versión de Go
-* **Sistema Operativo:** Windows, Linux, macOS o entorno GitHub Codespaces.
-* **Versión de Go utilizada:** Go 1.22 (o superior).
-* **Librerías utilizadas:** Únicamente librería estándar de Go (`fmt` y `net`). No requiere instalar dependencias externas.
+* **Sistema Operativo:** Windows, Linux, macOS o GitHub Codespaces.
+* **Versión de Go:** Go 1.22 o superior.
+* **Librerías de Go:** solo la librería estándar (`fmt`, `net`, `errors`, `net/http`, `encoding/json`, `io/ioutil`, `strings`). No requiere dependencias externas.
+* **Servicio de autenticación:** Python 3 con `fastapi`, `uvicorn` y `bcrypt` (ver `auth-service/requirements.txt`).
 
 ## 4. Instrucciones de Instalación
-1. Clonar el repositorio en su computadora o abrirlo directamente en GitHub Codespaces:
+1. Clonar el repositorio o abrirlo en GitHub Codespaces:
    ```bash
-   git clone [https://github.com/Dav1dVaca/Proyecto-integrador-.git](https://github.com/Dav1dVaca/Proyecto-integrador-.git)
+   git clone https://github.com/Dav1dVaca/Proyecto-integrador-.git
+   cd Proyecto-integrador-
    ```
-2. Ingresar a la carpeta de la aplicación en Go:
+2. Instalar las librerías del servicio de autenticación:
    ```bash
-   cd Proyecto-integrador-/app-go
+   cd auth-service
+   pip install -r requirements.txt
    ```
 
 ## 5. Instrucciones para Iniciar el Servidor
-En una primera terminal ubicada dentro de la carpeta `app-go`, ejecutar:
+Se necesitan tres terminales y deben abrirse en este orden.
+
+**Terminal 1 – Servicio de autenticación (FastAPI):**
 ```bash
-go run cmd/server/main.go
+cd auth-service
+uvicorn main:app --port 8000
 ```
-* El programa pedirá ingresar la IP y el puerto. Presione `Enter` en ambos campos para utilizar los valores por defecto (`127.0.0.1` y `9000`).
+Solo la primera vez, registrar los usuarios de prueba desde otra terminal (cada equipo define sus propias contraseñas; no se publican en el repositorio):
+```bash
+curl -X POST localhost:8000/registro -H "Content-Type: application/json" -d '{"usuario":"josue","rol":"Administrador","clave":"CLAVE_JOSUE"}'
+curl -X POST localhost:8000/registro -H "Content-Type: application/json" -d '{"usuario":"david","rol":"Desarrollo","clave":"CLAVE_DAVID"}'
+curl -X POST localhost:8000/registro -H "Content-Type: application/json" -d '{"usuario":"adrian","rol":"Soporte","clave":"CLAVE_ADRIAN"}'
+```
+
+**Terminal 2 – Servidor de chat (Go):**
+```bash
+cd app-go
+go run ./cmd/server
+```
+* El programa pide la IP, el puerto y la dirección de FastAPI. Presione `Enter` para usar los valores por defecto (`127.0.0.1`, `9000` y `127.0.0.1:8000`).
 
 ## 6. Instrucciones para Ejecutar el Cliente
-En una segunda terminal independiente (ubicada también dentro de la carpeta `app-go`), ejecutar:
+**Terminal 3 – Cliente (Go):**
 ```bash
-go run cmd/client/main.go
+cd app-go
+go run ./cmd/client
 ```
-* Ingrese la misma dirección IP y puerto donde se encuentra activo el servidor (o presione `Enter` para conectarse a `127.0.0.1:9000`).
+* Ingrese la IP y el puerto del servidor (o `Enter` para `127.0.0.1:9000`), luego el usuario y la contraseña registrada en FastAPI.
 
 ## 7. Dirección IP, Puerto y Parámetros Configurables
-* **Dirección IP por defecto:** `127.0.0.1` (configurable al inicio del programa para pruebas locales o de red).
-* **Puerto por defecto:** `9000` (configurable al inicio del programa).
-* **Protocolo de comunicación:** TCP (`net.Listen` en el servidor y `net.Dial` en el cliente).
+* **IP del servidor por defecto:** `127.0.0.1`.
+* **Puerto del servidor por defecto:** `9000`.
+* **Dirección de FastAPI por defecto:** `127.0.0.1:8000`.
+* **Comunicación cliente-servidor:** TCP (`net.Listen` y `net.Dial`) con comandos de texto: `LOGIN|cuenta|clave`, `ENVIAR|cuenta|texto`, `HISTORIAL|cuenta`, `BORRAR|cuenta`, `SALIR|cuenta`. Cada respuesta del servidor termina con la marca `<FIN>` para que el cliente sepa que la recibió completa.
+* **Comunicación servidor-FastAPI:** HTTP `POST /login` con datos en JSON (`net/http` y `encoding/json`).
 
 ## 8. Datos y Archivos de Prueba
-Los usuarios precargados en memoria para comprobar el funcionamiento del prototipo están documentados en `data/usuarios.txt`:
-* `josue` (Josue_Ramirez - Sede Quito - Rol Administrador)
-* `david` (David_Vaca - Sede Quito - Rol Desarrollo)
-* `adrian` (Adrian_Garcia - Sede Cuenca - Rol Soporte)
+Los nombres y sedes de los usuarios están en `data/usuarios.txt`. Los roles y contraseñas los administra el servicio FastAPI.
 
 **Escenarios de prueba recomendados:**
-1. **Validación de usuario inexistente:** Ingresar un nombre no registrado (ej. `carlos`) y verificar el mensaje `ERROR: el usuario no existe`.
-2. **Inicio de sesión válido:** Ingresar `josue` o `adrian` y verificar el mensaje de bienvenida con su sede.
-3. **Validación de mensaje vacío:** Elegir la opción `1` (Enviar mensaje) y presionar `Enter` sin escribir texto para comprobar el mensaje `ERROR: el mensaje no puede estar vacio`.
-4. **Envío y consulta de historial:** Enviar un mensaje válido con la opción `1` y luego elegir la opción `2` (Ver historial) para verificar que quedó guardado con sede y autor.
+1. **Contraseña incorrecta:** iniciar sesión con `adrian` y una contraseña errónea → `ERROR: credenciales invalidas`.
+2. **Inicio de sesión válido:** `adrian` con su contraseña → mensaje de bienvenida con su sede.
+3. **Mensaje vacío:** opción `1` y `Enter` sin texto → `ERROR: el mensaje no puede estar vacio`.
+4. **Envío e historial:** enviar un mensaje con la opción `1` y consultarlo con la opción `2`.
+5. **Acceso denegado:** con `adrian` (Soporte), opción `4` → `ERROR: acceso denegado para su rol`.
+6. **Acceso permitido:** con `josue` (Administrador), opción `4` → `OK: Historial borrado`.
+7. **Límite de intentos:** 6 contraseñas incorrectas seguidas → `ERROR: demasiados intentos fallidos, espere un minuto`.
+8. **Servicio caído:** con FastAPI apagado → `ERROR: el servicio de autenticacion no responde`.
 
 ## 9. Estructura de Carpetas
 ```text
 app-go/
 ├── cmd/
 │   ├── client/
-│   │   └── main.go          # Proceso independiente del cliente con menú interactivo
+│   │   └── main.go             # Cliente con menú interactivo
 │   └── server/
-│       └── main.go          # Proceso independiente del servidor TCP concurrente
+│       └── main.go             # Servidor TCP concurrente
 ├── internal/
 │   ├── models/
-│   │   └── models.go        # Estructuras Persona, Usuario y Mensaje con constructores y métodos
+│   │   └── models.go           # Structs Persona, Usuario y Mensaje con constructores, getters y setters
 │   ├── services/
-│   │   └── services.go      # ServicioChat con reglas de negocio y validaciones
+│   │   ├── services.go         # ServicioChat con las reglas del chat y control por rol
+│   │   └── autenticacion.go    # Interfaz Autenticador y conexión con FastAPI
 │   ├── handlers/
-│   │   └── handlers.go      # ManejadorRed para procesar comandos TCP del cliente
+│   │   └── handlers.go         # ManejadorRed que procesa los comandos del cliente
 │   └── storage/
-│       └── storage.go       # Almacenamiento en memoria mediante map y slice
+│       └── storage.go          # Almacenamiento en memoria (map y slice)
 ├── data/
-│   └── usuarios.txt         # Detalle de usuarios de prueba precargados
-├── go.mod                   # Archivo de módulo Go
-└── README.md                # Manual técnico del prototipo
+│   └── usuarios.txt            # Usuarios de prueba
+├── go.mod
+└── README.md
 ```
 
 ## 10. Limitaciones Conocidas
-* **Almacenamiento temporal en memoria:** En esta fase (Semana 10), los usuarios y mensajes se almacenan en estructuras en memoria (`map` y `slice`). Si el servidor se apaga, el historial se reinicia.
-* **Autenticación preparada para integración:** Siguiendo los lineamientos de la guía, no se duplicó un motor definitivo de contraseñas dentro de Go, dejando preparado el flujo de sesión para conectarse con el servicio FastAPI y la base de datos SQLite en las semanas 11 y 12.
+* **Mensajes en memoria:** los mensajes se guardan en un `slice`; si el servidor se apaga, el historial se reinicia.
+* **Usuarios en dos lugares:** los nombres y sedes están en Go y las contraseñas y roles en FastAPI, por lo que un usuario nuevo debe agregarse en ambos.
+* **Acceso simultáneo:** varios clientes comparten el mismo `map` y `slice` sin mecanismo de bloqueo; es suficiente para las pruebas del prototipo.
+* **Tamaño de solicitud:** el servidor lee cada solicitud con un búfer de 1024 bytes, por lo que los mensajes deben ser menores a ese tamaño.
 
 ## 11. Autores y Contribuciones
-* **Josue Ramírez:** Implementación de modelos POO (`Persona`, `Usuario`, `Mensaje`), constructores, encapsulamiento y validaciones de entrada.
+* **Josue Ramírez:** Implementación de modelos POO (`Persona`, `Usuario`, `Mensaje`), constructores, encapsulamiento, validaciones de entrada, interfaz `Autenticador` y conexión con el servicio FastAPI.
 * **David Vaca:** Implementación del almacenamiento en memoria (`Almacenamiento`), lógica del servicio (`ServicioChat`) y cliente interactivo.
 * **Adrian Garcia:** Implementación del manejador de red TCP (`ManejadorRed`), servidor concurrente y pruebas de comunicación.
 
