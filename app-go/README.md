@@ -10,12 +10,12 @@ VARGA Chat es una aplicación de mensajería empresarial cliente-servidor desarr
 * Consulta del historial de conversaciones (solo con sesión activa).
 * Borrado del historial permitido únicamente al rol `Administrador`.
 * Cierre de sesión.
-* Validación de entradas (usuario inexistente, contraseña o mensaje vacío, opción no válida) y manejo de errores con `errors.New`.
+* Validación de entradas (usuario inexistente, contraseña o mensaje vacío, opción no válida) y manejo de errores con `errors.New`, sin uso de `panic`.
 
 ## 3. Requisitos de Software y Versión de Go
 * **Sistema Operativo:** Windows, Linux, macOS o GitHub Codespaces.
 * **Versión de Go:** Go 1.22 o superior.
-* **Librerías de Go:** solo la librería estándar (`fmt`, `net`, `errors`, `net/http`, `encoding/json`, `io/ioutil`, `strings`). No requiere dependencias externas.
+* **Librerías de Go:** solo la librería estándar (`fmt`, `net`, `errors`, `net/http`, `encoding/json`, `io/ioutil`, `strings`, `sync/atomic`, `time`). No requiere dependencias externas.
 * **Servicio de autenticación:** Python 3 con `fastapi`, `uvicorn` y `bcrypt` (ver `auth-service/requirements.txt`).
 
 ## 4. Instrucciones de Instalación
@@ -64,6 +64,9 @@ go run ./cmd/client
 * **IP del servidor por defecto:** `127.0.0.1`.
 * **Puerto del servidor por defecto:** `9000`.
 * **Dirección de FastAPI por defecto:** `127.0.0.1:8000`.
+* **Máximo de conexiones simultáneas:** 20 (si se supera, el servidor responde `ERROR: servidor lleno, intente mas tarde`).
+* **Tiempo máximo de inactividad:** 5 minutos sin enviar nada; después el servidor cierra la conexión con `ERROR: conexion cerrada por inactividad`.
+* Estos dos valores se cambian en `cmd/server/main.go`, en la línea `handlers.NuevoManejadorRed(servicio, 20, 5*time.Minute)`.
 * **Comunicación cliente-servidor:** TCP (`net.Listen` y `net.Dial`) con comandos de texto: `LOGIN|cuenta|clave`, `ENVIAR|cuenta|texto`, `HISTORIAL|cuenta`, `BORRAR|cuenta`, `SALIR|cuenta`. Cada respuesta del servidor termina con la marca `<FIN>` para que el cliente sepa que la recibió completa.
 * **Comunicación servidor-FastAPI:** HTTP `POST /login` con datos en JSON (`net/http` y `encoding/json`).
 
@@ -77,7 +80,7 @@ Los nombres y sedes de los usuarios están en `data/usuarios.txt`. Los roles y c
 4. **Envío e historial:** enviar un mensaje con la opción `1` y consultarlo con la opción `2`.
 5. **Acceso denegado:** con `adrian` (Soporte), opción `4` → `ERROR: acceso denegado para su rol`.
 6. **Acceso permitido:** con `josue` (Administrador), opción `4` → `OK: Historial borrado`.
-7. **Límite de intentos:** 6 contraseñas incorrectas seguidas → `ERROR: demasiados intentos fallidos, espere un minuto`.
+7. **Límite de intentos:** 6 contraseñas incorrectas seguidas para el mismo usuario → `ERROR: demasiados intentos fallidos, espere un minuto`; los demás usuarios pueden seguir entrando.
 8. **Servicio caído:** con FastAPI apagado → `ERROR: el servicio de autenticacion no responde`.
 
 ## 9. Estructura de Carpetas
@@ -95,7 +98,7 @@ app-go/
 │   │   ├── services.go         # ServicioChat con las reglas del chat y control por rol
 │   │   └── autenticacion.go    # Interfaz Autenticador y conexión con FastAPI
 │   ├── handlers/
-│   │   └── handlers.go         # ManejadorRed que procesa los comandos del cliente
+│   │   └── handlers.go         # ManejadorRed: comandos del cliente, tope de conexiones e inactividad
 │   └── storage/
 │       └── storage.go          # Almacenamiento en memoria (map y slice)
 ├── data/
@@ -108,6 +111,7 @@ app-go/
 * **Mensajes en memoria:** los mensajes se guardan en un `slice`; si el servidor se apaga, el historial se reinicia.
 * **Usuarios en dos lugares:** los nombres y sedes están en Go y las contraseñas y roles en FastAPI, por lo que un usuario nuevo debe agregarse en ambos.
 * **Acceso simultáneo:** varios clientes comparten el mismo `map` y `slice` sin mecanismo de bloqueo; es suficiente para las pruebas del prototipo.
+* **Sesión por cuenta:** la sesión se guarda por cuenta y no por conexión; si un cliente se desconecta sin cerrar sesión, su cuenta sigue marcada como activa hasta que vuelva a iniciar y cerrar sesión.
 * **Tamaño de solicitud:** el servidor lee cada solicitud con un búfer de 1024 bytes, por lo que los mensajes deben ser menores a ese tamaño.
 
 ## 11. Autores y Contribuciones
