@@ -6,6 +6,7 @@ import (
 	"chat/internal/storage"
 	"fmt"
 	"net"
+	"time"
 )
 
 func pedirDato(pregunta string, valorPorDefecto string) string {
@@ -37,7 +38,7 @@ func main() {
 	almacenamiento := storage.NuevoAlmacenamiento()
 	autenticador := services.NuevoAutenticadorFastAPI(direccionFastAPI)
 	servicio := services.NuevoServicioChat(almacenamiento, autenticador)
-	manejador := handlers.NuevoManejadorRed(servicio)
+	manejador := handlers.NuevoManejadorRed(servicio, 20, 5*time.Minute)
 
 	for {
 		conexion, err := escucha.Accept()
