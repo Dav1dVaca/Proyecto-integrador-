@@ -30,6 +30,9 @@ func (servicio *ServicioChat) IniciarSesion(cuenta string, clave string) (*model
 	if err != nil {
 		return nil, err
 	}
+	if usuarioEncontrado.ObtenerActivo() {
+		return nil, errors.New("el usuario ya tiene una sesion activa")
+	}
 	err = usuarioEncontrado.CambiarRol(rol)
 	if err != nil {
 		return nil, err
