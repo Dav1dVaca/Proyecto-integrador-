@@ -10,7 +10,8 @@ VARGA Chat es una aplicación de mensajería empresarial cliente-servidor desarr
 * Consulta del historial de conversaciones (solo con sesión activa).
 * Borrado del historial permitido únicamente al rol `Administrador`.
 * Cierre de sesión.
-* Validación de entradas (usuario inexistente, contraseña o mensaje vacío, opción no válida) y manejo de errores con `errors.New`, sin uso de `panic`.
+* Validación de entradas (usuario inexistente, contraseña o mensaje vacío, opción no válida, solicitud que no es JSON válido) y manejo de errores con `errors.New`, sin uso de `panic`.
+* Serialización y deserialización de los datos transmitidos en formato JSON.
 
 ## 3. Requisitos de Software y Versión de Go
 * **Sistema Operativo:** Windows, Linux, macOS o GitHub Codespaces.
@@ -65,9 +66,14 @@ go run ./cmd/client
 * **Puerto del servidor por defecto:** `9000`.
 * **Dirección de FastAPI por defecto:** `127.0.0.1:8000`.
 * **Máximo de conexiones simultáneas:** 20 (si se supera, el servidor responde `ERROR: servidor lleno, intente mas tarde`).
-* **Tiempo máximo de inactividad:** 5 minutos sin enviar nada; después el servidor cierra la conexión con `ERROR: conexion cerrada por inactividad`.
+* **Tiempo máximo de inactividad:** 5 minutos sin enviar nada; después el servidor cierra la conexión con `ERROR: conexion cerrada por inactividad o solicitud no valida`.
 * Estos dos valores se cambian en `cmd/server/main.go`, en la línea `handlers.NuevoManejadorRed(servicio, 20, 5*time.Minute)`.
-* **Comunicación cliente-servidor:** TCP (`net.Listen` y `net.Dial`) con comandos de texto: `LOGIN|cuenta|clave`, `ENVIAR|cuenta|texto`, `HISTORIAL|cuenta`, `BORRAR|cuenta`, `SALIR|cuenta`. Cada respuesta del servidor termina con la marca `<FIN>` para que el cliente sepa que la recibió completa.
+* **Comunicación cliente-servidor:** TCP (`net.Listen` y `net.Dial`) con mensajes en JSON (`encoding/json`). El cliente envía una `Solicitud` y el servidor contesta con una `Respuesta`, ambas definidas en `internal/protocolo`:
+  ```json
+  {"comando":"LOGIN","cuenta":"david","dato":"<clave>"}
+  {"correcto":true,"mensaje":"Bienvenido David_Vaca (Quito)"}
+  ```
+  Comandos: `LOGIN` (dato = contraseña), `ENVIAR` (dato = texto del mensaje), `HISTORIAL`, `BORRAR` y `SALIR`.
 * **Comunicación servidor-FastAPI:** HTTP `POST /login` con datos en JSON (`net/http` y `encoding/json`).
 
 ## 8. Datos y Archivos de Prueba
@@ -97,6 +103,8 @@ app-go/
 │   ├── services/
 │   │   ├── services.go         # ServicioChat con las reglas del chat y control por rol
 │   │   └── autenticacion.go    # Interfaz Autenticador y conexión con FastAPI
+│   ├── protocolo/
+│   │   └── protocolo.go        # Structs Solicitud y Respuesta que viajan en JSON
 │   ├── handlers/
 │   │   └── handlers.go         # ManejadorRed: comandos del cliente, tope de conexiones e inactividad
 │   └── storage/
@@ -113,12 +121,11 @@ app-go/
 * **Usuarios en dos lugares:** los nombres y sedes están en Go y las contraseñas y roles en FastAPI, por lo que un usuario nuevo debe agregarse en ambos.
 * **Acceso simultáneo:** varios clientes comparten el mismo `map` y `slice` sin mecanismo de bloqueo; es suficiente para las pruebas del prototipo.
 * **Sesión por cuenta:** la sesión se guarda por cuenta y no por conexión; si un cliente se desconecta sin cerrar sesión, su cuenta sigue marcada como activa hasta que vuelva a iniciar y cerrar sesión.
-* **Tamaño de solicitud:** el servidor lee cada solicitud con un búfer de 1024 bytes, por lo que los mensajes deben ser menores a ese tamaño.
 
 ## 11. Autores y Contribuciones
 * **Josue Ramírez:** Implementación de modelos POO (`Persona`, `Usuario`, `Mensaje`), constructores, encapsulamiento, validaciones de entrada, interfaz `Autenticador` y conexión con el servicio FastAPI.
 * **David Vaca:** Implementación del almacenamiento en memoria (`Almacenamiento`), lógica del servicio (`ServicioChat`) y cliente interactivo.
-* **Adrian Garcia:** Implementación del manejador de red TCP (`ManejadorRed`), servidor concurrente y pruebas de comunicación.
+* **Adrian Garcia:** Implementación del manejador de red TCP (`ManejadorRed`), protocolo JSON entre cliente y servidor, servidor concurrente y pruebas de comunicación.
 
 ## 12. Créditos, Licencia y Declaración de Uso de IA
 * **Licencia:** Proyecto distribuido bajo la **Licencia MIT** (consultar el archivo `LICENSE` en la raíz del repositorio).
