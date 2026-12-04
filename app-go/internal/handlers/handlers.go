@@ -33,34 +33,41 @@ func respuestaError(err error) protocolo.Respuesta {
 	return protocolo.Respuesta{Correcto: false, Mensaje: err.Error()}
 }
 
-func (manejador *ManejadorRed) procesarSolicitud(solicitud protocolo.Solicitud) protocolo.Respuesta {
+func (manejador *ManejadorRed) procesarSolicitud(solicitud protocolo.Solicitud, cuentaConectada string) protocolo.Respuesta {
+	if solicitud.Comando != "LOGIN" && cuentaConectada == "" {
+		return protocolo.Respuesta{Correcto: false, Mensaje: "debe iniciar sesion primero"}
+	}
+
 	switch solicitud.Comando {
 	case "LOGIN":
+		if cuentaConectada != "" {
+			return protocolo.Respuesta{Correcto: false, Mensaje: "ya existe una sesion en esta conexion"}
+		}
 		usuarioConectado, err := manejador.servicio.IniciarSesion(solicitud.Cuenta, solicitud.Dato)
 		if err != nil {
 			return respuestaError(err)
 		}
 		return respuestaCorrecta("Bienvenido " + usuarioConectado.ObtenerNombre() + " (" + usuarioConectado.ObtenerSede() + ")")
 	case "ENVIAR":
-		mensajeEnviado, err := manejador.servicio.EnviarMensaje(solicitud.Cuenta, solicitud.Dato)
+		mensajeEnviado, err := manejador.servicio.EnviarMensaje(cuentaConectada, solicitud.Dato)
 		if err != nil {
 			return respuestaError(err)
 		}
 		return respuestaCorrecta(mensajeEnviado.Mostrar())
 	case "HISTORIAL":
-		historial, err := manejador.servicio.ConsultarHistorial(solicitud.Cuenta)
+		historial, err := manejador.servicio.ConsultarHistorial(cuentaConectada)
 		if err != nil {
 			return respuestaError(err)
 		}
 		return respuestaCorrecta(historial)
 	case "BORRAR":
-		err := manejador.servicio.BorrarHistorial(solicitud.Cuenta)
+		err := manejador.servicio.BorrarHistorial(cuentaConectada)
 		if err != nil {
 			return respuestaError(err)
 		}
 		return respuestaCorrecta("Historial borrado")
 	case "SALIR":
-		err := manejador.servicio.CerrarSesion(solicitud.Cuenta)
+		err := manejador.servicio.CerrarSesion(cuentaConectada)
 		if err != nil {
 			return respuestaError(err)
 		}
@@ -82,14 +89,32 @@ func (manejador *ManejadorRed) AtenderCliente(conexion net.Conn) {
 	atomic.AddInt64(&manejador.conexionesActivas, 1)
 	defer atomic.AddInt64(&manejador.conexionesActivas, -1)
 
+	cuentaConectada := ""
+
 	for {
 		conexion.SetReadDeadline(time.Now().Add(manejador.tiempoInactividad))
 		var solicitud protocolo.Solicitud
 		err := lector.Decode(&solicitud)
 		if err != nil {
 			escritor.Encode(protocolo.Respuesta{Correcto: false, Mensaje: "conexion cerrada por inactividad o solicitud no valida"})
-			return
+			break
 		}
-		escritor.Encode(manejador.procesarSolicitud(solicitud))
+
+		respuesta := manejador.procesarSolicitud(solicitud, cuentaConectada)
+		if respuesta.Correcto && solicitud.Comando == "LOGIN" {
+			cuentaConectada = solicitud.Cuenta
+		}
+		if respuesta.Correcto && solicitud.Comando == "SALIR" {
+			cuentaConectada = ""
+		}
+
+		err = escritor.Encode(respuesta)
+		if err != nil {
+			break
+		}
+	}
+
+	if cuentaConectada != "" {
+		manejador.servicio.CerrarSesion(cuentaConectada)
 	}
 }
