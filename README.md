@@ -1,92 +1,104 @@
 # VARGA Chat – Plataforma Empresarial Distribuida
 
 Proyecto Integrador de Tercer Semestre de Ingeniería en Sistemas de Información (UIDE).  
-Sistema interno de mensajería para empresas, control de acceso y red entre dos sedes para la organización **VARGA Solutions**
+Sistema interno de mensajería, control de acceso y red entre dos sedes para la organización **VARGA Solutions**.
 
 ## 1. Descripción del Sistema
 
-VARGA Chat es una aplicación cliente-servidor desarrollada en lenguaje Go para resolver los problemas de comunicación, fuga de datos importantes y pérdida de historial técnico entre la sede matriz (Quito) y la sucursal (Cuenca) de la empresa VARGA Solutions S.A.
+VARGA Chat es una aplicación cliente-servidor desarrollada en Go para resolver los problemas de comunicación, fuga de datos importantes y pérdida de historial entre la sede matriz (Quito) y la sucursal (Cuenca) de VARGA Solutions S.A.
 
-El sistema permite que los empleados se comuniquen en tiempo real mediante sockets TCP aplicando los pilares de Programación Orientada a Objetos (estructuras, constructores, encapsulamiento, métodos con receptores por puntero y composición). Además, cuenta con el diseño de seguridad para autenticación mediante FastAPI, almacenamiento de historial y segmentación de red entre ambas ciudades.
+El sistema tiene dos partes que trabajan juntas:
+
+* **`app-go/`**: chat cliente-servidor sobre sockets TCP. Aplica Programación Orientada a Objetos (structs, constructores, getters y setters, composición, interfaces y manejo de errores) y envía los datos en formato JSON.
+* **`auth-service/`**: servicio de autenticación en FastAPI (Python). Guarda los usuarios en SQLite con contraseñas cifradas con bcrypt, devuelve el rol del usuario y bloquea un usuario por un minuto después de 5 intentos fallidos.
+
+El servidor de Go consulta al servicio FastAPI cada vez que alguien inicia sesión, por lo que la contraseña nunca se guarda en Go.
 
 ## 2. Integrantes del Equipo y Contribuciones
 
 | Integrante | Responsabilidades y Contribuciones |
 | :--- | :--- |
-| **Josue Ramírez** | Diseño de estructuras POO (`internal/models`), validaciones de datos, diseño de arquitectura de seguridad (Fase 1 y Fase 2) y plan de pruebas de seguridad. |
-| **David Vaca** | Desarrollo del almacenamiento en memoria (`internal/storage`), lógica de negocio del servicio de chat (`internal/services`) y programación del cliente en Go (`cmd/client`). |
-| **Adrian Garcia** | Implementación del manejador de red TCP (`internal/handlers`), programación del servidor en Go (`cmd/server`), diseño de red inter-sedes y documentación técnica. |
+| **Josue Ramírez** | Modelos POO (`internal/models`), validaciones, interfaz `Autenticador` y conexión con FastAPI, diseño de seguridad y plan de pruebas de seguridad. |
+| **David Vaca** | Almacenamiento en memoria (`internal/storage`), lógica del servicio de chat (`internal/services`) y cliente en Go (`cmd/client`). |
+| **Adrian Garcia** | Manejador de red TCP (`internal/handlers`), protocolo JSON (`internal/protocolo`), servidor en Go (`cmd/server`) y diseño de red entre sedes. |
 
-## 3. Estado y Avance del Proyecto
+## 3. Estado del Proyecto
 
-### Lo que hemos completado hasta la Semana 10
-- [x] Descripción del problema de la empresa entre Quito y Cuenca y justificación tecnológica.
-- [x] Definición de requisitos funcionales, requisitos de seguridad, casos de uso y matriz de trazabilidad.
-- [x] Diseño de seguridad (Fase 2): flujo de autenticación, matriz de autorización por roles, protección de credenciales (almacenamiento vs. transmisión), controles de seguridad y plan de pruebas.
-- [x] Definición del protocolo de aplicación por comandos de texto (`LOGIN`, `ENVIAR`, `HISTORIAL`, `SALIR`) sobre sockets TCP.
-- [x] **Prototipo funcional cliente-servidor en Go (`app-go/`):**
-  - Procesos independientes para servidor y cliente con IP y puerto configurables.
-  - Estructuras encapsuladas (`Persona`, `Usuario`, `Mensaje`), constructores, métodos y composición.
-  - Gestión de usuarios y mensajes en memoria (`map` y `slice`).
-  - Validación de entradas vacías, usuarios inexistentes y manejo explícito de errores.
+### Completado
+- [x] Descripción del problema entre Quito y Cuenca y justificación tecnológica.
+- [x] Requisitos funcionales y de seguridad, casos de uso y matriz de trazabilidad.
+- [x] Diseño de seguridad: flujo de autenticación, matriz de autorización por roles, protección de credenciales, controles y plan de pruebas.
+- [x] Prototipo cliente-servidor en Go con IP y puerto configurables.
+- [x] Protocolo de aplicación en JSON con los comandos `LOGIN`, `ENVIAR`, `HISTORIAL`, `BORRAR` y `SALIR`.
+- [x] Integración con el servicio de autenticación FastAPI (SQLite y contraseñas con bcrypt).
+- [x] Control de acceso por rol: solo el `Administrador` puede borrar el historial.
+- [x] Límite de intentos de inicio de sesión, máximo de conexiones simultáneas y cierre por inactividad.
+- [x] Contraseña oculta al escribirla en el cliente.
+- [x] Sesión ligada a cada conexión y registro de usuarios protegido.
+- [x] Programa de medición de tiempos de respuesta (genera un archivo CSV).
 
-### Lo que desarrollaremos en las siguientes fases (Semanas 11 y 12)
-- [ ] Integración del cliente-servidor en Go con el servicio de autenticación en FastAPI.
-- [ ] Conexión con base de datos SQLite para persistencia permanente y hash de contraseñas.
-- [ ] Pruebas de comunicación sobre la topología de red entre Quito y Cuenca y toma de mediciones estadísticas.
+### Pendiente
+- [ ] Pruebas de comunicación sobre la topología de red entre Quito y Cuenca (VLAN, OSPF y NAT).
+- [ ] Toma de mediciones entre sedes, análisis estadístico y encuesta de usabilidad.
 
-## 4. Estructura Actual del Repositorio
-
-El repositorio se organiza de forma modular de la siguiente manera:
+## 4. Estructura del Repositorio
 
 ```text
 Proyecto-integrador-/
-├── app-go/                     # Prototipo funcional del chat en Go
+├── app-go/                         # Chat cliente-servidor en Go
 │   ├── cmd/
-│   │   ├── client/
-│   │   │   └── main.go         # Programa ejecutable del cliente
-│   │   └── server/
-│   │       └── main.go         # Programa ejecutable del servidor
+│   │   ├── client/main.go          # Programa del cliente
+│   │   ├── server/main.go          # Programa del servidor
+│   │   └── medicion/main.go        # Medición de tiempos de respuesta
 │   ├── internal/
-│   │   ├── models/
-│   │   │   └── models.go       # Estructuras Persona, Usuario y Mensaje (POO)
+│   │   ├── models/models.go        # Structs Persona, Usuario y Mensaje
 │   │   ├── services/
-│   │   │   └── services.go     # Lógica de negocio y validaciones del chat
-│   │   ├── handlers/
-│   │   │   └── handlers.go     # Manejador de conexiones y comandos TCP
-│   │   └── storage/
-│   │       └── storage.go      # Almacenamiento en memoria (map y slice)
-│   ├── data/
-│   │   └── usuarios.txt        # Usuarios precargados para pruebas
-│   ├── go.mod                  # Definición del módulo en Go (Go 1.22)
-│   └── README.md               # Manual detallado del prototipo en Go
-├── docs/                       # Documentación e informes de avance
-├── LICENSE                     # Licencia MIT del proyecto
-└── README.md                   # Descripción general del proyecto
+│   │   │   ├── services.go         # Reglas del chat y control por rol
+│   │   │   └── autenticacion.go    # Interfaz Autenticador y conexión con FastAPI
+│   │   ├── protocolo/protocolo.go  # Structs Solicitud y Respuesta (JSON)
+│   │   ├── handlers/handlers.go    # Atención de cada cliente conectado
+│   │   └── storage/storage.go      # Almacenamiento en memoria (map y slice)
+│   ├── data/usuarios.txt           # Usuarios de prueba
+│   ├── go.mod
+│   ├── go.sum
+│   └── README.md                   # Manual detallado del chat en Go
+├── auth-service/                   # Servicio de autenticación en FastAPI
+│   ├── main.py
+│   └── requirements.txt
+├── .gitignore                      # Excluye la base de datos y archivos temporales
+├── LICENSE                         # Licencia MIT
+└── README.md                       # Descripción general del proyecto
 ```
 
-## 5. Ejecución Rápida del Prototipo en Go
+## 5. Ejecución Rápida
 
-Para probar el prototipo funcional desarrollado en esta entrega (ver detalles completos en [`app-go/README.md`](./app-go/README.md)):
+Se necesitan tres terminales, abiertas en este orden. Los detalles completos y el registro de usuarios están en [`app-go/README.md`](./app-go/README.md).
 
-1. **Iniciar el servidor** (Terminal 1):
+1. **Servicio de autenticación** (Terminal 1):
+   ```bash
+   cd auth-service
+   pip install -r requirements.txt
+   uvicorn main:app --port 8000
+   ```
+2. **Servidor de chat** (Terminal 2):
    ```bash
    cd app-go
-   go run cmd/server/main.go
+   go run ./cmd/server
    ```
-2. **Iniciar el cliente** (Terminal 2):
+3. **Cliente** (Terminal 3):
    ```bash
    cd app-go
-   go run cmd/client/main.go
+   go run ./cmd/client
    ```
-   *Parámetros por defecto:* IP `127.0.0.1`, Puerto `9000`.  
-   *Usuarios de prueba:* `josue`, `david`, `adrian`.
+   *Valores por defecto:* servidor `127.0.0.1:9000` y FastAPI `127.0.0.1:8000`.  
+   *Usuarios de prueba:* `josue` (Administrador), `david` (Desarrollo) y `adrian` (Soporte).
 
-## 6. Licencia Seleccionada
+## 6. Licencia
 
-Este proyecto se distribuye bajo la **Licencia MIT**. Consulta el archivo [`LICENSE`](./LICENSE) en la raíz del repositorio para conocer los términos completos de uso y distribución.
+Este proyecto se distribuye bajo la **Licencia MIT**. Consulta el archivo [`LICENSE`](./LICENSE).
 
 ## 7. Créditos y Declaración del Uso de Herramientas de IA
 
 * **Créditos Académicos:** Proyecto desarrollado para las asignaturas de *Programación Orientada a Objetos*, *Fundamentos de la Seguridad de los Sistemas* y *Tecnologías de Comunicación de Información en Red* del Tercer Semestre de Ingeniería en Sistemas de Información en la Universidad Internacional del Ecuador (UIDE).
-* **Declaración del uso de herramientas de Inteligencia Artificial:** Durante el desarrollo del proyecto se empleó herramientas de inteligencia artificial como apoyo de consulta para estructurar la organización modular del repositorio, revisar buenas prácticas de encapsulamiento en Go y dar formato a las plantillas de documentación técnica. Todo el código fuente, validaciones y pruebas de ejecución fueron implementados, verificados y comprendidos íntegramente por los miembros del equipo.
+* **Librerías de terceros:** `golang.org/x/term` (BSD-3-Clause) en el cliente de Go; `fastapi`, `uvicorn` y `bcrypt` en el servicio de autenticación.
+* **Declaración del uso de herramientas de Inteligencia Artificial:** Durante el desarrollo se emplearon herramientas de inteligencia artificial como apoyo de consulta para organizar el repositorio, revisar buenas prácticas en Go y dar formato a la documentación. Todo el código fuente, validaciones y pruebas fueron implementados, verificados y comprendidos por los miembros del equipo.
