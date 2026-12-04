@@ -10,8 +10,10 @@ VARGA Chat es una aplicación de mensajería empresarial cliente-servidor desarr
 * Consulta del historial de conversaciones (solo con sesión activa).
 * Borrado del historial permitido únicamente al rol `Administrador`.
 * Cierre de sesión.
+* Sesión ligada a cada conexión: después del inicio de sesión el servidor usa la cuenta de esa conexión, no permite iniciar sesión dos veces con el mismo usuario y cierra la sesión si el cliente se desconecta.
 * Validación de entradas (usuario inexistente, contraseña o mensaje vacío, opción no válida, solicitud que no es JSON válido) y manejo de errores con `errors.New`, sin uso de `panic`.
 * Serialización y deserialización de los datos transmitidos en formato JSON.
+* Programa de medición de tiempos de respuesta que guarda los resultados en un archivo CSV para el análisis estadístico.
 
 ## 3. Requisitos de Software y Versión de Go
 * **Sistema Operativo:** Windows, Linux, macOS o GitHub Codespaces.
@@ -53,6 +55,8 @@ go run ./cmd/server
 ```
 * El programa pide la IP, el puerto y la dirección de FastAPI. Presione `Enter` para usar los valores por defecto (`127.0.0.1`, `9000` y `127.0.0.1:8000`).
 
+**Despliegue en la red de las sedes:** cuando FastAPI y el servidor de chat están en equipos distintos, FastAPI se inicia con `uvicorn main:app --host 0.0.0.0 --port 8000` para aceptar conexiones de la red. En el servidor de chat se ingresa como IP la dirección del equipo en la VLAN de servidores (o `0.0.0.0` para escuchar en todas sus interfaces) y como dirección de FastAPI la IP y el puerto de ese servicio. El registro de usuarios solo se acepta desde el mismo equipo donde corre FastAPI.
+
 ## 6. Instrucciones para Ejecutar el Cliente
 **Terminal 3 – Cliente (Go):**
 ```bash
@@ -60,6 +64,14 @@ cd app-go
 go run ./cmd/client
 ```
 * Ingrese la IP y el puerto del servidor (o `Enter` para `127.0.0.1:9000`), luego el usuario y la contraseña registrada en FastAPI.
+
+### Medición de tiempos de respuesta
+Para el análisis estadístico (RNF-01) se usa un programa aparte que inicia sesión, envía la cantidad de solicitudes `ENVIAR` y `HISTORIAL` indicada y guarda el tiempo de cada respuesta en `mediciones.csv` (columnas `numero,sede,comando,milisegundos,correcto`):
+```bash
+cd app-go
+go run ./cmd/medicion
+```
+El programa pide la IP y el puerto del servidor, la sede desde donde se mide, la cantidad de repeticiones, el usuario y la contraseña. Se puede repetir desde cada sede o VLAN para comparar los resultados.
 
 ## 7. Dirección IP, Puerto y Parámetros Configurables
 * **IP del servidor por defecto:** `127.0.0.1`.
@@ -73,7 +85,7 @@ go run ./cmd/client
   {"comando":"LOGIN","cuenta":"david","dato":"<clave>"}
   {"correcto":true,"mensaje":"Bienvenido David_Vaca (Quito)"}
   ```
-  Comandos: `LOGIN` (dato = contraseña), `ENVIAR` (dato = texto del mensaje), `HISTORIAL`, `BORRAR` y `SALIR`.
+  Comandos: `LOGIN` (cuenta y dato = contraseña), `ENVIAR` (dato = texto del mensaje), `HISTORIAL`, `BORRAR` y `SALIR`. Después del `LOGIN` el servidor recuerda la cuenta de esa conexión, por eso los demás comandos no necesitan enviarla.
 * **Comunicación servidor-FastAPI:** HTTP `POST /login` con datos en JSON (`net/http` y `encoding/json`).
 
 ## 8. Datos y Archivos de Prueba
@@ -88,6 +100,8 @@ Los nombres y sedes de los usuarios están en `data/usuarios.txt`. Los roles y c
 6. **Acceso permitido:** con `josue` (Administrador), opción `4` → `OK: Historial borrado`.
 7. **Límite de intentos:** 6 contraseñas incorrectas seguidas para el mismo usuario → `ERROR: demasiados intentos fallidos, espere un minuto`; los demás usuarios pueden seguir entrando.
 8. **Servicio caído:** con FastAPI apagado → `ERROR: el servicio de autenticacion no responde`.
+9. **Sesión duplicada:** con `david` conectado en un cliente, iniciar sesión con `david` desde otro cliente → `ERROR: el usuario ya tiene una sesion activa`.
+10. **Registro protegido:** intentar registrar un usuario desde otro equipo de la red → `El registro solo se permite desde el servidor de autenticacion` (403); con un rol que no existe → `Rol no valido`; con una clave de menos de 8 caracteres → rechazado.
 
 ## 9. Estructura de Carpetas
 ```text
@@ -95,8 +109,10 @@ app-go/
 ├── cmd/
 │   ├── client/
 │   │   └── main.go             # Cliente con menú interactivo y contraseña oculta
-│   └── server/
-│       └── main.go             # Servidor TCP concurrente
+│   ├── server/
+│   │   └── main.go             # Servidor TCP concurrente
+│   └── medicion/
+│       └── main.go             # Medición de tiempos de respuesta (genera mediciones.csv)
 ├── internal/
 │   ├── models/
 │   │   └── models.go           # Structs Persona, Usuario y Mensaje con constructores, getters y setters
@@ -120,7 +136,6 @@ app-go/
 * **Mensajes en memoria:** los mensajes se guardan en un `slice`; si el servidor se apaga, el historial se reinicia.
 * **Usuarios en dos lugares:** los nombres y sedes están en Go y las contraseñas y roles en FastAPI, por lo que un usuario nuevo debe agregarse en ambos.
 * **Acceso simultáneo:** varios clientes comparten el mismo `map` y `slice` sin mecanismo de bloqueo; es suficiente para las pruebas del prototipo.
-* **Sesión por cuenta:** la sesión se guarda por cuenta y no por conexión; si un cliente se desconecta sin cerrar sesión, su cuenta sigue marcada como activa hasta que vuelva a iniciar y cerrar sesión.
 
 ## 11. Autores y Contribuciones
 * **Josue Ramírez:** Implementación de modelos POO (`Persona`, `Usuario`, `Mensaje`), constructores, encapsulamiento, validaciones de entrada, interfaz `Autenticador` y conexión con el servicio FastAPI.
