@@ -2,13 +2,14 @@ import sqlite3
 import secrets
 import time
 import bcrypt
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 app = FastAPI()
 
 sesiones = {}
 intentos = {}
+roles_validos = ["Administrador", "Desarrollo", "Soporte"]
 
 conexion = sqlite3.connect("usuarios.db")
 conexion.execute("""
@@ -30,7 +31,15 @@ class DatosLogin(BaseModel):
     clave: str
 
 @app.post("/registro", status_code=201)
-def registrar(datos: UsuarioNuevo):
+def registrar(datos: UsuarioNuevo, request: Request):
+    if request.client.host != "127.0.0.1":
+        raise HTTPException(status_code=403, detail="El registro solo se permite desde el servidor de autenticacion")
+    if datos.usuario == "":
+        raise HTTPException(status_code=400, detail="El usuario no puede estar vacio")
+    if datos.rol not in roles_validos:
+        raise HTTPException(status_code=400, detail="Rol no valido")
+    if len(datos.clave) < 8:
+        raise HTTPException(status_code=400, detail="La clave debe tener al menos 8 caracteres")
     clave_hash = bcrypt.hashpw(datos.clave.encode(), bcrypt.gensalt()).decode()
     conexion = sqlite3.connect("usuarios.db")
     try:
