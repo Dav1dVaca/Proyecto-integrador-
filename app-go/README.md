@@ -13,13 +13,15 @@ VARGA Chat es una aplicación de mensajería empresarial cliente-servidor desarr
 * Sesión ligada a cada conexión: después del inicio de sesión el servidor usa la cuenta de esa conexión, no permite iniciar sesión dos veces con el mismo usuario y cierra la sesión si el cliente se desconecta.
 * Validación de entradas (usuario inexistente, contraseña o mensaje vacío, opción no válida, solicitud que no es JSON válido) y manejo de errores con `errors.New`, sin uso de `panic`.
 * Serialización y deserialización de los datos transmitidos en formato JSON.
+* Comunicación cifrada entre el cliente y el servidor con TLS (`crypto/tls`).
 * Programa de medición de tiempos de respuesta que guarda los resultados en un archivo CSV para el análisis estadístico.
 
 ## 3. Requisitos de Software y Versión de Go
 * **Sistema Operativo:** Windows, Linux, macOS o GitHub Codespaces.
 * **Versión de Go:** Go 1.22 o superior.
-* **Librerías de Go:** la librería estándar (`fmt`, `net`, `os`, `errors`, `net/http`, `encoding/json`, `io/ioutil`, `strings`, `sync/atomic`, `time`) y una librería oficial del proyecto Go: `golang.org/x/term` (v0.27.0), que el cliente usa para que la contraseña no se vea en pantalla al escribirla. Go la descarga automáticamente la primera vez que se ejecuta `go run` o `go build` (requiere conexión a Internet).
+* **Librerías de Go:** la librería estándar (`fmt`, `net`, `os`, `errors`, `net/http`, `encoding/json`, `io/ioutil`, `strings`, `sync/atomic`, `time`, `crypto/tls`, `crypto/x509`) y una librería oficial del proyecto Go: `golang.org/x/term` (v0.27.0), que el cliente usa para que la contraseña no se vea en pantalla al escribirla. Go la descarga automáticamente la primera vez que se ejecuta `go run` o `go build` (requiere conexión a Internet).
 * **Servicio de autenticación:** Python 3 con `fastapi`, `uvicorn` y `bcrypt` (ver `auth-service/requirements.txt`).
+* **Certificado TLS:** `openssl` (viene instalado en Linux, macOS y GitHub Codespaces).
 
 ## 4. Instrucciones de Instalación
 1. Clonar el repositorio o abrirlo en GitHub Codespaces:
@@ -34,6 +36,13 @@ VARGA Chat es una aplicación de mensajería empresarial cliente-servidor desarr
    ```
 
 ## 5. Instrucciones para Iniciar el Servidor
+**Solo la primera vez, generar el certificado TLS** dentro de `app-go`:
+```bash
+cd app-go
+openssl req -x509 -newkey rsa:2048 -nodes -keyout servidor.key -out servidor.crt -days 365 -subj "/CN=varga-chat" -addext "subjectAltName=DNS:varga-chat"
+```
+Se crean dos archivos: `servidor.key` (clave privada, solo la usa el servidor) y `servidor.crt` (certificado público, lo usan el servidor, el cliente y el programa de medición). Ninguno se sube al repositorio.
+
 Se necesitan tres terminales y deben abrirse en este orden.
 
 **Terminal 1 – Servicio de autenticación (FastAPI):**
@@ -55,7 +64,7 @@ go run ./cmd/server
 ```
 * El programa pide la IP, el puerto y la dirección de FastAPI. Presione `Enter` para usar los valores por defecto (`127.0.0.1`, `9000` y `127.0.0.1:8000`).
 
-**Despliegue en la red de las sedes:** cuando FastAPI y el servidor de chat están en equipos distintos, FastAPI se inicia con `uvicorn main:app --host 0.0.0.0 --port 8000` para aceptar conexiones de la red. En el servidor de chat se ingresa como IP la dirección del equipo en la VLAN de servidores (o `0.0.0.0` para escuchar en todas sus interfaces) y como dirección de FastAPI la IP y el puerto de ese servicio. El registro de usuarios solo se acepta desde el mismo equipo donde corre FastAPI.
+**Despliegue en la red de las sedes:** FastAPI y el servidor de chat se ejecutan en el mismo equipo de la VLAN de servidores, así la contraseña que el servidor envía a FastAPI nunca sale de ese equipo. FastAPI se inicia igual (`uvicorn main:app --port 8000`, solo escucha en `127.0.0.1`) y en el servidor de chat se ingresa como IP la dirección del equipo en la VLAN de servidores. El archivo `servidor.crt` se copia a la carpeta `app-go` de cada equipo cliente.
 
 ## 6. Instrucciones para Ejecutar el Cliente
 **Terminal 3 – Cliente (Go):**
@@ -64,6 +73,7 @@ cd app-go
 go run ./cmd/client
 ```
 * Ingrese la IP y el puerto del servidor (o `Enter` para `127.0.0.1:9000`), luego el usuario y la contraseña registrada en FastAPI.
+* El cliente necesita el archivo `servidor.crt` en la carpeta `app-go`; con él comprueba que se conecta al servidor verdadero.
 
 ### Medición de tiempos de respuesta
 Para el análisis estadístico (RNF-01) se usa un programa aparte que inicia sesión, envía la cantidad de solicitudes `ENVIAR` y `HISTORIAL` indicada y guarda el tiempo de cada respuesta en `mediciones.csv` (columnas `numero,sede,comando,milisegundos,correcto`):
@@ -80,7 +90,7 @@ El programa pide la IP y el puerto del servidor, la sede desde donde se mide, la
 * **Máximo de conexiones simultáneas:** 20 (si se supera, el servidor responde `ERROR: servidor lleno, intente mas tarde`).
 * **Tiempo máximo de inactividad:** 5 minutos sin enviar nada; después el servidor cierra la conexión con `ERROR: conexion cerrada por inactividad o solicitud no valida`.
 * Estos dos valores se cambian en `cmd/server/main.go`, en la línea `handlers.NuevoManejadorRed(servicio, 20, 5*time.Minute)`.
-* **Comunicación cliente-servidor:** TCP (`net.Listen` y `net.Dial`) con mensajes en JSON (`encoding/json`). El cliente envía una `Solicitud` y el servidor contesta con una `Respuesta`, ambas definidas en `internal/protocolo`:
+* **Comunicación cliente-servidor:** TCP cifrado con TLS (`tls.Listen` y `tls.Dial`) con mensajes en JSON (`encoding/json`). El cliente envía una `Solicitud` y el servidor contesta con una `Respuesta`, ambas definidas en `internal/protocolo`:
   ```json
   {"comando":"LOGIN","cuenta":"david","dato":"<clave>"}
   {"correcto":true,"mensaje":"Bienvenido David_Vaca (Quito)"}
@@ -101,7 +111,8 @@ Los nombres y sedes de los usuarios están en `data/usuarios.txt`. Los roles y c
 7. **Límite de intentos:** 6 contraseñas incorrectas seguidas para el mismo usuario → `ERROR: demasiados intentos fallidos, espere un minuto`; los demás usuarios pueden seguir entrando.
 8. **Servicio caído:** con FastAPI apagado → `ERROR: el servicio de autenticacion no responde`.
 9. **Sesión duplicada:** con `david` conectado en un cliente, iniciar sesión con `david` desde otro cliente → `ERROR: el usuario ya tiene una sesion activa`.
-10. **Registro protegido:** intentar registrar un usuario desde otro equipo de la red → `El registro solo se permite desde el servidor de autenticacion` (403); con un rol que no existe → `Rol no valido`; con una clave de menos de 8 caracteres → rechazado.
+10. **Canal cifrado:** conectarse al puerto 9000 con `nc` (sin TLS) → el servidor no responde; capturar el tráfico con `tcpdump` → la contraseña y los mensajes no se pueden leer.
+11. **Registro protegido:** intentar registrar un usuario desde otro equipo de la red → `El registro solo se permite desde el servidor de autenticacion` (403); con un rol que no existe → `Rol no valido`; con una clave de menos de 8 caracteres → rechazado.
 
 ## 9. Estructura de Carpetas
 ```text
@@ -129,6 +140,7 @@ app-go/
 │   └── usuarios.txt            # Usuarios de prueba
 ├── go.mod
 ├── go.sum
+├── servidor.crt / servidor.key # Certificado TLS (se generan localmente, no se suben)
 └── README.md
 ```
 

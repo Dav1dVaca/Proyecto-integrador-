@@ -9,7 +9,7 @@ VARGA Chat es una aplicación cliente-servidor desarrollada en Go para resolver 
 
 El sistema tiene dos partes que trabajan juntas:
 
-* **`app-go/`**: chat cliente-servidor sobre sockets TCP. Aplica Programación Orientada a Objetos (structs, constructores, getters y setters, composición, interfaces y manejo de errores) y envía los datos en formato JSON.
+* **`app-go/`**: chat cliente-servidor sobre sockets TCP cifrados con TLS. Aplica Programación Orientada a Objetos (structs, constructores, getters y setters, composición, interfaces y manejo de errores) y envía los datos en formato JSON.
 * **`auth-service/`**: servicio de autenticación en FastAPI (Python). Guarda los usuarios en SQLite con contraseñas cifradas con bcrypt, devuelve el rol del usuario y bloquea un usuario por un minuto después de 5 intentos fallidos.
 
 El servidor de Go consulta al servicio FastAPI cada vez que alguien inicia sesión, por lo que la contraseña nunca se guarda en Go.
@@ -34,6 +34,7 @@ El servidor de Go consulta al servicio FastAPI cada vez que alguien inicia sesi�
 - [x] Control de acceso por rol: solo el `Administrador` puede borrar el historial.
 - [x] Límite de intentos de inicio de sesión, máximo de conexiones simultáneas y cierre por inactividad.
 - [x] Contraseña oculta al escribirla en el cliente.
+- [x] Comunicación cifrada con TLS entre el cliente y el servidor.
 - [x] Sesión ligada a cada conexión y registro de usuarios protegido.
 - [x] Programa de medición de tiempos de respuesta (genera un archivo CSV).
 
@@ -80,9 +81,10 @@ Se necesitan tres terminales, abiertas en este orden. Los detalles completos y e
    pip install -r requirements.txt
    uvicorn main:app --port 8000
    ```
-2. **Servidor de chat** (Terminal 2):
+2. **Servidor de chat** (Terminal 2). Solo la primera vez se genera el certificado TLS:
    ```bash
    cd app-go
+   openssl req -x509 -newkey rsa:2048 -nodes -keyout servidor.key -out servidor.crt -days 365 -subj "/CN=varga-chat" -addext "subjectAltName=DNS:varga-chat"
    go run ./cmd/server
    ```
 3. **Cliente** (Terminal 3):
