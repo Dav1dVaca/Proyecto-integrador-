@@ -91,13 +91,13 @@ func main() {
 			switch opcion {
 			case "1":
 				fmt.Print("Mensaje: ")
-				solicitud = protocolo.Solicitud{Comando: "ENVIAR", Cuenta: cuentaActual, Dato: leerMensaje()}
+				solicitud = protocolo.Solicitud{Comando: "ENVIAR", Dato: leerMensaje()}
 			case "2":
-				solicitud = protocolo.Solicitud{Comando: "HISTORIAL", Cuenta: cuentaActual}
+				solicitud = protocolo.Solicitud{Comando: "HISTORIAL"}
 			case "3":
-				solicitud = protocolo.Solicitud{Comando: "SALIR", Cuenta: cuentaActual}
+				solicitud = protocolo.Solicitud{Comando: "SALIR"}
 			case "4":
-				solicitud = protocolo.Solicitud{Comando: "BORRAR", Cuenta: cuentaActual}
+				solicitud = protocolo.Solicitud{Comando: "BORRAR"}
 			default:
 				fmt.Println("ERROR: Opcion no valida")
 				continue
