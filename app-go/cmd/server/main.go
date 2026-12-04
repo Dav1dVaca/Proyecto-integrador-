@@ -4,8 +4,8 @@ import (
 	"chat/internal/handlers"
 	"chat/internal/services"
 	"chat/internal/storage"
+	"crypto/tls"
 	"fmt"
-	"net"
 	"time"
 )
 
@@ -25,8 +25,14 @@ func main() {
 	puerto := pedirDato("Ingrese Puerto", "9000")
 	direccionFastAPI := pedirDato("Ingrese direccion de FastAPI", "127.0.0.1:8000")
 
+	certificado, err := tls.LoadX509KeyPair("servidor.crt", "servidor.key")
+	if err != nil {
+		fmt.Println("Error al cargar el certificado:", err)
+		return
+	}
+
 	direccion := ip + ":" + puerto
-	escucha, err := net.Listen("tcp", direccion)
+	escucha, err := tls.Listen("tcp", direccion, &tls.Config{Certificates: []tls.Certificate{certificado}})
 	if err != nil {
 		fmt.Println("Error al iniciar servidor:", err)
 		return
