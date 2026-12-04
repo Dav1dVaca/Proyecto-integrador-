@@ -1,6 +1,8 @@
 package main
 
 import (
+	"chat/internal/protocolo"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
@@ -18,29 +20,14 @@ func pedirDato(pregunta string, valorPorDefecto string) string {
 	return respuesta
 }
 
-func terminaCon(texto string, final string) bool {
-	if len(texto) < len(final) {
-		return false
-	}
-	return texto[len(texto)-len(final):] == final
-}
-
-func enviarDatos(conexion net.Conn, solicitud string) (string, error) {
-	_, err := fmt.Fprint(conexion, solicitud)
+func enviarSolicitud(escritor *json.Encoder, lector *json.Decoder, solicitud protocolo.Solicitud) (protocolo.Respuesta, error) {
+	var respuesta protocolo.Respuesta
+	err := escritor.Encode(solicitud)
 	if err != nil {
-		return "", err
+		return respuesta, err
 	}
-	marcaFin := "\n<FIN>"
-	respuesta := ""
-	datosRecibidos := make([]byte, 1024)
-	for !terminaCon(respuesta, marcaFin) {
-		cantidadBytes, err := conexion.Read(datosRecibidos)
-		if err != nil {
-			return "", err
-		}
-		respuesta = respuesta + string(datosRecibidos[:cantidadBytes])
-	}
-	return respuesta[:len(respuesta)-len(marcaFin)], nil
+	err = lector.Decode(&respuesta)
+	return respuesta, err
 }
 
 func leerMensaje() string {
@@ -68,13 +55,15 @@ func main() {
 		return
 	}
 	defer conexion.Close()
+	escritor := json.NewEncoder(conexion)
+	lector := json.NewDecoder(conexion)
 
 	cuentaActual := ""
 
 	for {
 		var cuentaIngresada string
 		var opcion string
-		var solicitud string
+		var solicitud protocolo.Solicitud
 
 		if cuentaActual == "" {
 			fmt.Print("\nUsuario (josue, david, adrian) o salir: ")
@@ -89,7 +78,7 @@ func main() {
 				fmt.Println("ERROR: no se pudo leer la contraseña")
 				continue
 			}
-			solicitud = "LOGIN|" + cuentaIngresada + "|" + string(claveEnBytes)
+			solicitud = protocolo.Solicitud{Comando: "LOGIN", Cuenta: cuentaIngresada, Dato: string(claveEnBytes)}
 		} else {
 			fmt.Println("\nMENU (" + cuentaActual + ")")
 			fmt.Println("1. Enviar mensaje")
@@ -102,30 +91,34 @@ func main() {
 			switch opcion {
 			case "1":
 				fmt.Print("Mensaje: ")
-				solicitud = "ENVIAR|" + cuentaActual + "|" + leerMensaje()
+				solicitud = protocolo.Solicitud{Comando: "ENVIAR", Cuenta: cuentaActual, Dato: leerMensaje()}
 			case "2":
-				solicitud = "HISTORIAL|" + cuentaActual
+				solicitud = protocolo.Solicitud{Comando: "HISTORIAL", Cuenta: cuentaActual}
 			case "3":
-				solicitud = "SALIR|" + cuentaActual
+				solicitud = protocolo.Solicitud{Comando: "SALIR", Cuenta: cuentaActual}
 			case "4":
-				solicitud = "BORRAR|" + cuentaActual
+				solicitud = protocolo.Solicitud{Comando: "BORRAR", Cuenta: cuentaActual}
 			default:
 				fmt.Println("ERROR: Opcion no valida")
 				continue
 			}
 		}
 
-		respuesta, err := enviarDatos(conexion, solicitud)
+		respuesta, err := enviarSolicitud(escritor, lector, solicitud)
 		if err != nil {
 			fmt.Println("Error de red:", err)
 			return
 		}
-		fmt.Println(respuesta)
 
-		if cuentaActual == "" && respuesta[:3] == "OK:" {
-			cuentaActual = cuentaIngresada
-		} else if opcion == "3" {
-			cuentaActual = ""
+		if !respuesta.Correcto {
+			fmt.Println("ERROR: " + respuesta.Mensaje)
+		} else {
+			fmt.Println("OK: " + respuesta.Mensaje)
+			if cuentaActual == "" {
+				cuentaActual = cuentaIngresada
+			} else if opcion == "3" {
+				cuentaActual = ""
+			}
 		}
 	}
 }
