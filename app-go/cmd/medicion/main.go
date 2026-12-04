@@ -2,9 +2,10 @@ package main
 
 import (
 	"chat/internal/protocolo"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"time"
 
@@ -61,7 +62,15 @@ func main() {
 		return
 	}
 
-	conexion, err := net.Dial("tcp", ip+":"+puerto)
+	certificado, err := os.ReadFile("servidor.crt")
+	if err != nil {
+		fmt.Println("Error al leer el certificado:", err)
+		return
+	}
+	confianza := x509.NewCertPool()
+	confianza.AppendCertsFromPEM(certificado)
+
+	conexion, err := tls.Dial("tcp", ip+":"+puerto, &tls.Config{RootCAs: confianza, ServerName: "varga-chat"})
 	if err != nil {
 		fmt.Println("Error al conectar con el servidor:", err)
 		return
