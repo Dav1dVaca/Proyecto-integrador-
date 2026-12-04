@@ -1,8 +1,9 @@
 package handlers
 
 import (
+	"chat/internal/protocolo"
 	"chat/internal/services"
-	"fmt"
+	"encoding/json"
 	"net"
 	"sync/atomic"
 	"time"
@@ -24,84 +25,71 @@ func NuevoManejadorRed(servicio *services.ServicioChat, maximoConexiones int64, 
 	}
 }
 
-func separarSolicitud(solicitud string) (string, string, string) {
-	comando := ""
-	cuenta := ""
-	dato := ""
-	parte := 1
-	for indice := 0; indice < len(solicitud); indice++ {
-		letra := string(solicitud[indice])
-		if letra == "|" && parte < 3 {
-			parte++
-		} else if parte == 1 {
-			comando = comando + letra
-		} else if parte == 2 {
-			cuenta = cuenta + letra
-		} else {
-			dato = dato + letra
-		}
-	}
-	return comando, cuenta, dato
+func respuestaCorrecta(mensaje string) protocolo.Respuesta {
+	return protocolo.Respuesta{Correcto: true, Mensaje: mensaje}
 }
 
-func (manejador *ManejadorRed) procesarSolicitud(comando string, cuenta string, dato string) string {
-	switch comando {
+func respuestaError(err error) protocolo.Respuesta {
+	return protocolo.Respuesta{Correcto: false, Mensaje: err.Error()}
+}
+
+func (manejador *ManejadorRed) procesarSolicitud(solicitud protocolo.Solicitud) protocolo.Respuesta {
+	switch solicitud.Comando {
 	case "LOGIN":
-		usuarioConectado, err := manejador.servicio.IniciarSesion(cuenta, dato)
+		usuarioConectado, err := manejador.servicio.IniciarSesion(solicitud.Cuenta, solicitud.Dato)
 		if err != nil {
-			return "ERROR: " + err.Error()
+			return respuestaError(err)
 		}
-		return "OK: Bienvenido " + usuarioConectado.ObtenerNombre() + " (" + usuarioConectado.ObtenerSede() + ")"
+		return respuestaCorrecta("Bienvenido " + usuarioConectado.ObtenerNombre() + " (" + usuarioConectado.ObtenerSede() + ")")
 	case "ENVIAR":
-		mensajeEnviado, err := manejador.servicio.EnviarMensaje(cuenta, dato)
+		mensajeEnviado, err := manejador.servicio.EnviarMensaje(solicitud.Cuenta, solicitud.Dato)
 		if err != nil {
-			return "ERROR: " + err.Error()
+			return respuestaError(err)
 		}
-		return "OK: " + mensajeEnviado.Mostrar()
+		return respuestaCorrecta(mensajeEnviado.Mostrar())
 	case "HISTORIAL":
-		historial, err := manejador.servicio.ConsultarHistorial(cuenta)
+		historial, err := manejador.servicio.ConsultarHistorial(solicitud.Cuenta)
 		if err != nil {
-			return "ERROR: " + err.Error()
+			return respuestaError(err)
 		}
-		return historial
+		return respuestaCorrecta(historial)
 	case "BORRAR":
-		err := manejador.servicio.BorrarHistorial(cuenta)
+		err := manejador.servicio.BorrarHistorial(solicitud.Cuenta)
 		if err != nil {
-			return "ERROR: " + err.Error()
+			return respuestaError(err)
 		}
-		return "OK: Historial borrado"
+		return respuestaCorrecta("Historial borrado")
 	case "SALIR":
-		err := manejador.servicio.CerrarSesion(cuenta)
+		err := manejador.servicio.CerrarSesion(solicitud.Cuenta)
 		if err != nil {
-			return "ERROR: " + err.Error()
+			return respuestaError(err)
 		}
-		return "OK: Sesion cerrada"
+		return respuestaCorrecta("Sesion cerrada")
 	default:
-		return "ERROR: Opcion no valida"
+		return protocolo.Respuesta{Correcto: false, Mensaje: "Opcion no valida"}
 	}
 }
 
 func (manejador *ManejadorRed) AtenderCliente(conexion net.Conn) {
 	defer conexion.Close()
+	lector := json.NewDecoder(conexion)
+	escritor := json.NewEncoder(conexion)
 
 	if atomic.LoadInt64(&manejador.conexionesActivas) >= manejador.maximoConexiones {
-		fmt.Fprint(conexion, "ERROR: servidor lleno, intente mas tarde\n<FIN>")
+		escritor.Encode(protocolo.Respuesta{Correcto: false, Mensaje: "servidor lleno, intente mas tarde"})
 		return
 	}
 	atomic.AddInt64(&manejador.conexionesActivas, 1)
 	defer atomic.AddInt64(&manejador.conexionesActivas, -1)
 
-	datosRecibidos := make([]byte, 1024)
-
 	for {
 		conexion.SetReadDeadline(time.Now().Add(manejador.tiempoInactividad))
-		cantidadBytes, err := conexion.Read(datosRecibidos)
+		var solicitud protocolo.Solicitud
+		err := lector.Decode(&solicitud)
 		if err != nil {
-			fmt.Fprint(conexion, "ERROR: conexion cerrada por inactividad\n<FIN>")
+			escritor.Encode(protocolo.Respuesta{Correcto: false, Mensaje: "conexion cerrada por inactividad o solicitud no valida"})
 			return
 		}
-		comando, cuenta, dato := separarSolicitud(string(datosRecibidos[:cantidadBytes]))
-		respuesta := manejador.procesarSolicitud(comando, cuenta, dato)
-		fmt.Fprint(conexion, respuesta+"\n<FIN>")
+		escritor.Encode(manejador.procesarSolicitud(solicitud))
 	}
 }
